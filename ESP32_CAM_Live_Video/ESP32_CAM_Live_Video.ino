@@ -138,38 +138,77 @@ bool startCamera() {
   return true;
 }
 
+// Envoi de texte sans utiliser les methodes Stream/Print de WiFiClient.
+bool writeClientText(WiFiClient& client, const char* text) {
+  size_t length = strlen(text);
+  return client.write((const uint8_t*)text, length) == length;
+}
+
+// Lecture d'une ligne HTTP avec read() pour rester compatible avec
+// les versions recentes du core Arduino-ESP32.
+String readClientLine(WiFiClient& client) {
+  String line;
+  unsigned long started = millis();
+  while (client.connected() && millis() - started < 2000) {
+    if (client.available()) {
+      int ch = client.read();
+      if (ch < 0) continue;
+      if (ch == '\n') break;
+      if (ch != '\r') line += (char)ch;
+    } else {
+      delay(1);
+    }
+  }
+  return line;
+}
+
 void streamOneClient() {
   WiFiClient client = streamServer.available();
   if (!client) return;
-  client.setTimeout(2000);
-  String request = client.readStringUntil('\r');
-  client.readStringUntil('\n');
+
+  String request = readClientLine(client);
   while (client.connected()) {
-    String line = client.readStringUntil('\n');
-    if (line == "\r" || line.length() == 0) break;
+    String line = readClientLine(client);
+    if (line.length() == 0) break;
   }
+
   if (request.indexOf("GET /stream") < 0) {
-    client.println("HTTP/1.1 404 Not Found"); client.println("Connection: close"); client.println();
-    client.stop(); return;
+    writeClientText(client, "HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
+    client.stop();
+    return;
   }
-  client.println("HTTP/1.1 200 OK");
-  client.println("Access-Control-Allow-Origin: *");
-  client.println("Cache-Control: no-store, no-cache, must-revalidate");
-  client.println("Pragma: no-cache");
-  client.println("Connection: close");
-  client.println("Content-Type: multipart/x-mixed-replace; boundary=frame");
-  client.println();
+
+  writeClientText(client,
+    "HTTP/1.1 200 OK\r\n"
+    "Access-Control-Allow-Origin: *\r\n"
+    "Cache-Control: no-store, no-cache, must-revalidate\r\n"
+    "Pragma: no-cache\r\n"
+    "Connection: close\r\n"
+    "Content-Type: multipart/x-mixed-replace; boundary=frame\r\n\r\n");
+
   Serial.println("Client video connecte");
   while (client.connected()) {
     camera_fb_t* fb = esp_camera_fb_get();
-    if (!fb) { Serial.println("Erreur lecture image camera"); break; }
-    client.printf("--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %u\r\n\r\n", (unsigned int)fb->len);
-    size_t written = client.write(fb->buf, fb->len);
-    client.print("\r\n");
+    if (!fb) {
+      Serial.println("Erreur lecture image camera");
+      break;
+    }
+
+    char partHeader[128];
+    int headerLength = snprintf(partHeader, sizeof(partHeader),
+      "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %u\r\n\r\n",
+      (unsigned int)fb->len);
+    bool headerSent = headerLength > 0 &&
+      client.write((const uint8_t*)partHeader, (size_t)headerLength) == (size_t)headerLength;
+    size_t written = headerSent ? client.write(fb->buf, fb->len) : 0;
+    writeClientText(client, "\r\n");
     esp_camera_fb_return(fb);
+
     if (written == 0) break;
-    delay(30); yield();
+    delay(30);
+    yield();
   }
+
   client.stop();
   Serial.println("Client video deconnecte");
 }
