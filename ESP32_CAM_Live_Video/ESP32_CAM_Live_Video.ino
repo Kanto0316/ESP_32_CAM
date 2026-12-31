@@ -99,16 +99,12 @@ void handleCapture() {
     webServer.send(503, "text/plain; charset=utf-8", "Erreur: capture impossible");
     return;
   }
-  WiFiClient client = webServer.client();
-  client.printf("HTTP/1.1 200 OK\r\n");
-  client.printf("Content-Type: image/jpeg\r\n");
-  client.printf("Content-Length: %u\r\n", (unsigned int)fb->len);
-  client.printf("Content-Disposition: inline; filename=esp32cam.jpg\r\n");
-  client.printf("Cache-Control: no-store\r\n");
-  client.printf("Connection: close\r\n\r\n");
-  client.write(fb->buf, fb->len);
+  webServer.setContentLength(fb->len);
+  webServer.sendHeader("Cache-Control", "no-store");
+  webServer.sendHeader("Content-Disposition", "inline; filename=esp32cam.jpg");
+  webServer.send(200, "image/jpeg", "");
+  webServer.sendContent((const char*)fb->buf, fb->len);
   esp_camera_fb_return(fb);
-  client.stop();
 }
 
 void handleNotFound() { webServer.send(404, "text/plain; charset=utf-8", "Page introuvable"); }
