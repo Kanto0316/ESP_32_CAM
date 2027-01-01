@@ -134,7 +134,7 @@ startStream();
 </script>
 </body>
 </html>
-)HTML"
+)HTML";
 void handleRoot() { webServer.send_P(200, "text/html; charset=utf-8", INDEX_HTML); }
 
 void handleCapture() {
