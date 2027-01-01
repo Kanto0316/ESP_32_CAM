@@ -158,16 +158,16 @@ void handleSettings() {
   else if (requested == "VGA") size = FRAMESIZE_VGA;
   else if (requested == "SVGA") size = FRAMESIZE_SVGA;
   else {
-    webServer.send(400, "application/json", "{\\"ok\\":false,\\"error\\":\\"size invalide\\"}");
+    webServer.send(400, "application/json", "{\"ok\":false,\"error\":\"size invalide\"}");
     return;
   }
   sensor_t* sensor = esp_camera_sensor_get();
   if (!sensor || sensor->set_framesize(sensor, size) != 0) {
-    webServer.send(500, "application/json", "{\\"ok\\":false}");
+    webServer.send(500, "application/json", "{\"ok\":false}");
     return;
   }
   webServer.sendHeader("Cache-Control", "no-store");
-  webServer.send(200, "application/json", "{\\"ok\\":true}");
+  webServer.send(200, "application/json", "{\"ok\":true}");
 }
 
 void handleNotFound() { webServer.send(404, "text/plain; charset=utf-8", "Page introuvable"); }
@@ -243,7 +243,7 @@ void streamOneClient() {
       if (line.length() == 0) break;
     }
     if (request.indexOf("GET /stream") < 0) {
-      writeClientText(incoming, "HTTP/1.1 404 Not Found\\r\\nConnection: close\\r\\n\\r\\n");
+      writeClientText(incoming, "HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
       incoming.stop();
       return;
     }
@@ -262,12 +262,12 @@ void streamOneClient() {
     streamClient = incoming;
     streamClient.setNoDelay(true);
     writeClientText(streamClient,
-      "HTTP/1.1 200 OK\\r\\n"
-      "Access-Control-Allow-Origin: *\\r\\n"
-      "Cache-Control: no-store, no-cache, must-revalidate\\r\\n"
-      "Pragma: no-cache\\r\\n"
-      "Connection: close\\r\\n"
-      "Content-Type: multipart/x-mixed-replace; boundary=frame\\r\\n\\r\\n");
+      "HTTP/1.1 200 OK\r\n"
+      "Access-Control-Allow-Origin: *\r\n"
+      "Cache-Control: no-store, no-cache, must-revalidate\r\n"
+      "Pragma: no-cache\r\n"
+      "Connection: close\r\n"
+      "Content-Type: multipart/x-mixed-replace; boundary=frame\r\n\r\n");
     streamHeadersSent = true;
     Serial.println("Client video connecte");
   }
@@ -277,12 +277,12 @@ void streamOneClient() {
   if (!fb) return;
   char partHeader[128];
   int headerLength = snprintf(partHeader, sizeof(partHeader),
-    "--frame\\r\\nContent-Type: image/jpeg\\r\\nContent-Length: %u\\r\\n\\r\\n",
+    "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %u\r\n\r\n",
     (unsigned int)fb->len);
   bool headerSent = headerLength > 0 &&
     streamClient.write((const uint8_t*)partHeader, (size_t)headerLength) == (size_t)headerLength;
   size_t written = headerSent ? streamClient.write(fb->buf, fb->len) : 0;
-  if (written > 0) writeClientText(streamClient, "\\r\\n");
+  if (written > 0) writeClientText(streamClient, "\r\n");
   esp_camera_fb_return(fb);
   if (written == 0) {
     streamClient.stop();
