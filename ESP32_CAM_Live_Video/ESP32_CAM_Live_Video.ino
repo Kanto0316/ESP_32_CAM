@@ -1,25 +1,19 @@
 /*
-  ESP32-CAM Live Video
-  Board: AI-Thinker ESP32-CAM + OV2640
-  Access:
-    - Connect phone to the same 2.4 GHz Wi-Fi network
-    - Open the IP printed in Serial Monitor
-    - Live MJPEG stream: http://<IP>:81/stream
-    - Still JPEG:         http://<IP>/capture
-
-  Arduino IDE:
-    Board package: "esp32" by Espressif Systems
-    Board: AI Thinker ESP32-CAM
-    Upload speed: 115200
-    Serial Monitor: 115200 baud
+  ESP32-CAM Live Video - Wi-Fi Access Point (AP)
+  Phone connects directly to the Wi-Fi network created by the ESP32-CAM.
+  SSID: ESP32_CAM | Password: 12345678
+  Camera page: http://192.168.4.1/
+  MJPEG stream: http://192.168.4.1:81/stream
+  JPEG capture: http://192.168.4.1/capture
+  Serial Monitor: 115200 baud
 */
 
 #include "esp_camera.h"
 #include <WiFi.h>
 #include <WebServer.h>
 
-const char* WIFI_SSID     = "YOUR_WIFI_NAME";
-const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
+const char* AP_SSID = "ESP32_CAM";
+const char* AP_PASSWORD = "12345678"; // At least 8 characters
 
 #define PWDN_GPIO_NUM     32
 #define RESET_GPIO_NUM    -1
@@ -77,7 +71,7 @@ button.secondary{background:#334155}
 <button class="secondary" onclick="stopStream()">Arrêter</button>
 <button class="secondary" onclick="capture()">Photo JPEG</button>
 </div>
-<div class="info">Caméra connectée au réseau local.<br>Pour regarder la vidéo, le téléphone doit être connecté au même Wi-Fi que l'ESP32-CAM.</div>
+<div class="info">Connectez le téléphone au Wi-Fi ESP32_CAM (mot de passe 12345678). Aucun routeur ni Internet requis.</div>
 </main>
 <script>
 const video=document.getElementById('video');
@@ -123,8 +117,8 @@ bool startCamera() {
   config.pin_pwdn = PWDN_GPIO_NUM; config.pin_reset = RESET_GPIO_NUM;
   config.xclk_freq_hz = 20000000;
   config.pixel_format = PIXFORMAT_JPEG;
-  config.frame_size = FRAMESIZE_VGA;
-  config.jpeg_quality = 12;
+  config.frame_size = psramFound() ? FRAMESIZE_VGA : FRAMESIZE_QVGA;
+  config.jpeg_quality = psramFound() ? 12 : 15;
   config.fb_count = psramFound() ? 2 : 1;
   config.grab_mode = CAMERA_GRAB_LATEST;
   config.fb_location = psramFound() ? CAMERA_FB_IN_PSRAM : CAMERA_FB_IN_DRAM;
@@ -134,7 +128,10 @@ bool startCamera() {
     return false;
   }
   sensor_t* sensor = esp_camera_sensor_get();
-  if (sensor) { sensor->set_framesize(sensor, FRAMESIZE_VGA); sensor->set_quality(sensor, 12); }
+  if (sensor) {
+    sensor->set_framesize(sensor, psramFound() ? FRAMESIZE_VGA : FRAMESIZE_QVGA);
+    sensor->set_quality(sensor, psramFound() ? 12 : 15);
+  }
   return true;
 }
 
@@ -221,18 +218,19 @@ void setup() {
     Serial.println("ERREUR: verifier la camera et son branchement.");
     while (true) delay(1000);
   }
-  WiFi.mode(WIFI_STA); WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  Serial.print("Connexion Wi-Fi");
-  unsigned long startAttempt = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - startAttempt < 30000) { delay(500); Serial.print("."); }
-  Serial.println();
-  if (WiFi.status() != WL_CONNECTED) {
-    Serial.println("ERREUR: connexion Wi-Fi impossible. Verifier SSID/mot de passe.");
+  WiFi.mode(WIFI_AP);
+  WiFi.setSleep(false);
+  bool apStarted = WiFi.softAP(AP_SSID, AP_PASSWORD, 6, false, 1);
+  if (!apStarted) {
+    Serial.println("ERREUR: impossible de demarrer le point d acces Wi-Fi.");
     while (true) delay(1000);
   }
-  Serial.println("Wi-Fi connecte !");
-  Serial.print("Adresse de la camera: http://"); Serial.println(WiFi.localIP());
-  Serial.print("Flux video: http://"); Serial.print(WiFi.localIP()); Serial.println(":81/stream");
+  IPAddress cameraIP = WiFi.softAPIP();
+  Serial.println("Point d acces Wi-Fi ESP32-CAM actif !");
+  Serial.print("Nom du reseau (SSID): "); Serial.println(AP_SSID);
+  Serial.print("Mot de passe: "); Serial.println(AP_PASSWORD);
+  Serial.print("Page camera: http://"); Serial.println(cameraIP);
+  Serial.print("Flux video: http://"); Serial.print(cameraIP); Serial.println(":81/stream");
   webServer.on("/", HTTP_GET, handleRoot);
   webServer.on("/capture", HTTP_GET, handleCapture);
   webServer.onNotFound(handleNotFound);
