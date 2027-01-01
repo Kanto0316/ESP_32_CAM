@@ -87,7 +87,7 @@ select{background:#26364a;color:white;border:1px solid #40516a}
 <option value="SVGA">SVGA — 800 × 600 (plus détaillé)</option>
 </select>
 </section>
-<p class="info">Connectez le téléphone au réseau ESP32_CAM. Mot de passe par défaut : 12345678. Aucun routeur ni accès Internet n'est nécessaire. Gardez la caméra alimentée pendant l'utilisation.</p>
+<p class="info">Connectez le téléphone au réseau ESP32_CAM (mot de passe : 12345678). Le flux vidéo fonctionne en local sans routeur. La détection IA télécharge sa bibliothèque et son modèle lors du premier chargement : une connexion Internet est nécessaire à cette étape. Gardez la caméra alimentée pendant l'utilisation.</p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
 <script>
