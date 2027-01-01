@@ -41,50 +41,100 @@ const char INDEX_HTML[] PROGMEM = R"HTML(
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101827">
-<title>ESP32-CAM | Vidéo en direct</title>
+<title>ESP32-CAM PRO</title>
 <style>
-*{box-sizing:border-box}
-body{margin:0;background:#101827;color:#f4f7fb;font-family:Arial,sans-serif}
-header{padding:18px 16px;background:#182438;border-bottom:1px solid #2b3b53}
-h1{font-size:20px;margin:0 0 5px}
-.sub{color:#aab8ca;font-size:13px}
-main{max-width:850px;margin:auto;padding:16px}
-.viewer{background:#05080d;border:1px solid #34445b;border-radius:14px;overflow:hidden}
-.viewer img{display:block;width:100%;height:auto;min-height:190px;object-fit:contain}
-.status{display:flex;align-items:center;gap:8px;color:#aab8ca;font-size:13px;padding:12px 2px}
-.dot{width:9px;height:9px;border-radius:50%;background:#25c77a}
-.actions{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
-button{border:0;border-radius:10px;padding:12px 16px;font-weight:700;background:#2563eb;color:white}
-button.secondary{background:#334155}
-.info{color:#aab8ca;font-size:13px;line-height:1.6;margin-top:18px}
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#0b1220;color:#f4f7fb;font-family:system-ui,Arial,sans-serif}
+header{padding:18px 16px;background:#172438;border-bottom:1px solid #2b3b53}
+.head{max-width:900px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:21px;margin:0 0 4px}.sub{color:#aab8ca;font-size:13px}
+.pill{font-size:12px;color:#5ee0a0;background:#123729;padding:7px 10px;border-radius:20px;white-space:nowrap}
+main{width:min(100%,900px);margin:auto;padding:16px}
+.viewer{position:relative;background:#02050a;border:1px solid #34445b;border-radius:16px;overflow:hidden;min-height:190px;display:grid;place-items:center}
+.viewer img{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain}
+.placeholder{position:absolute;color:#9aabc0;text-align:center;padding:20px;pointer-events:none}
+.status{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#aab8ca;font-size:13px;padding:12px 2px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#64748b;margin-right:7px}
+.dot.live{background:#25c77a;box-shadow:0 0 10px #25c77a}
+.actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+button,select{width:100%;border:0;border-radius:11px;padding:13px 12px;font:600 14px system-ui;min-height:46px}
+button{background:#2563eb;color:white}button.secondary{background:#334155}button:disabled{opacity:.55}
+.settings{background:#172438;border:1px solid #2b3b53;border-radius:14px;padding:14px;margin-top:14px}
+label{display:block;color:#cbd5e1;font-size:13px;margin-bottom:8px}
+select{background:#26364a;color:white;border:1px solid #40516a}
+.info{color:#9eafc4;font-size:12px;line-height:1.6;margin:16px 2px}
+@media(min-width:600px){main{padding:24px}.actions{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 </head>
 <body>
-<header><h1>ESP32-CAM</h1><div class="sub">Caméra vidéo en direct</div></header>
+<header><div class="head"><div><h1>ESP32-CAM PRO</h1><div class="sub">Surveillance vidéo locale</div></div><div class="pill">● Wi-Fi autonome</div></div></header>
 <main>
-<div class="viewer"><img id="video" alt="Flux vidéo de la caméra"></div>
-<div class="status"><span class="dot"></span><span id="state">Prêt à diffuser</span></div>
+<div class="viewer" id="viewer"><img id="video" alt="Vidéo en direct"><div class="placeholder" id="placeholder">Connexion à la caméra…</div></div>
+<div class="status"><span><i class="dot" id="dot"></i><span id="state">Connexion…</span></span><span id="qualityLabel">QVGA</span></div>
 <div class="actions">
-<button onclick="startStream()">Démarrer la vidéo</button>
-<button class="secondary" onclick="stopStream()">Arrêter</button>
-<button class="secondary" onclick="capture()">Photo JPEG</button>
+<button id="startBtn" onclick="startStream()">▶ Démarrer / Reprendre</button>
+<button class="secondary" onclick="stopStream()">■ Arrêter</button>
+<button class="secondary" onclick="toggleFullscreen()">⛶ Plein écran</button>
+<button class="secondary" onclick="capturePhoto()">📷 Enregistrer une photo</button>
 </div>
-<div class="info">Connectez le téléphone au Wi-Fi ESP32_CAM (mot de passe 12345678). Aucun routeur ni Internet requis.</div>
+<section class="settings">
+<label for="quality">Qualité vidéo</label>
+<select id="quality" onchange="changeQuality()">
+<option value="QVGA">QVGA — 320 × 240 (plus fluide)</option>
+<option value="VGA" selected>VGA — 640 × 480 (équilibré)</option>
+<option value="SVGA">SVGA — 800 × 600 (plus détaillé)</option>
+</select>
+</section>
+<p class="info">Connectez le téléphone au réseau ESP32_CAM. Mot de passe par défaut : 12345678. Aucun routeur ni accès Internet n'est nécessaire. Gardez la caméra alimentée pendant l'utilisation.</p>
 </main>
 <script>
-const video=document.getElementById('video');
-const state=document.getElementById('state');
-function startStream(){video.src='http://'+location.hostname+':81/stream?t='+Date.now();state.textContent='Diffusion en direct';}
-function stopStream(){video.removeAttribute('src');video.src='';state.textContent='Vidéo arrêtée';}
-function capture(){window.open('/capture','_blank');}
+const video=document.getElementById('video'),state=document.getElementById('state');
+const dot=document.getElementById('dot'),placeholder=document.getElementById('placeholder');
+const quality=document.getElementById('quality');
+let streamRunning=false,retryTimer=null;
+function setStatus(message,live){state.textContent=message;dot.className=live?'dot live':'dot';}
+function startStream(){
+ clearTimeout(retryTimer);
+ video.src='http://'+location.hostname+':81/stream?size='+quality.value+'&t='+Date.now();
+ placeholder.style.display='none';streamRunning=true;setStatus('Démarrage du flux vidéo…',true);
+}
+function stopStream(){
+ clearTimeout(retryTimer);video.removeAttribute('src');video.src='';streamRunning=false;
+ placeholder.style.display='block';placeholder.textContent='Vidéo arrêtée';setStatus('Vidéo arrêtée',false);
+}
+video.onload=()=>{if(streamRunning)setStatus('Diffusion en direct',true);};
+video.onerror=()=>{if(streamRunning){setStatus('Flux interrompu — reconnexion…',false);retryTimer=setTimeout(startStream,1800);}};
+async function changeQuality(){
+ document.getElementById('qualityLabel').textContent=quality.value;
+ try{
+  const response=await fetch('/settings?size='+quality.value,{cache:'no-store'});
+  if(!response.ok)throw new Error('Réglage refusé');
+  if(streamRunning)startStream();
+ }catch(e){setStatus('Impossible de modifier la qualité',false);}
+}
+async function capturePhoto(){
+ try{
+  const response=await fetch('/capture?ts='+Date.now(),{cache:'no-store'});
+  if(!response.ok)throw new Error('Capture impossible');
+  const blob=await response.blob(),url=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=url;
+  a.download='ESP32-CAM-'+new Date().toISOString().replace(/[:.]/g,'-')+'.jpg';
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);
+ }catch(e){alert('Échec de la capture. Réessayez.');}
+}
+function toggleFullscreen(){
+ const target=document.getElementById('viewer');
+ if(document.fullscreenElement){document.exitFullscreen?.();}
+ else if(target.requestFullscreen){target.requestFullscreen();}
+ else{video.style.maxHeight=video.style.maxHeight?'':'100vh';}
+}
 startStream();
 </script>
 </body>
 </html>
-)HTML";
-
+)HTML"
 void handleRoot() { webServer.send_P(200, "text/html; charset=utf-8", INDEX_HTML); }
 
 void handleCapture() {
@@ -99,6 +149,25 @@ void handleCapture() {
   webServer.send(200, "image/jpeg", "");
   webServer.sendContent((const char*)fb->buf, fb->len);
   esp_camera_fb_return(fb);
+}
+
+void handleSettings() {
+  String requested = webServer.arg("size");
+  framesize_t size = FRAMESIZE_VGA;
+  if (requested == "QVGA") size = FRAMESIZE_QVGA;
+  else if (requested == "VGA") size = FRAMESIZE_VGA;
+  else if (requested == "SVGA") size = FRAMESIZE_SVGA;
+  else {
+    webServer.send(400, "application/json", "{\\"ok\\":false,\\"error\\":\\"size invalide\\"}");
+    return;
+  }
+  sensor_t* sensor = esp_camera_sensor_get();
+  if (!sensor || sensor->set_framesize(sensor, size) != 0) {
+    webServer.send(500, "application/json", "{\\"ok\\":false}");
+    return;
+  }
+  webServer.sendHeader("Cache-Control", "no-store");
+  webServer.send(200, "application/json", "{\\"ok\\":true}");
 }
 
 void handleNotFound() { webServer.send(404, "text/plain; charset=utf-8", "Page introuvable"); }
@@ -159,57 +228,69 @@ String readClientLine(WiFiClient& client) {
   return line;
 }
 
+WiFiClient streamClient;
+bool streamHeadersSent = false;
+
 void streamOneClient() {
-  WiFiClient client = streamServer.available();
-  if (!client) return;
-
-  String request = readClientLine(client);
-  while (client.connected()) {
-    String line = readClientLine(client);
-    if (line.length() == 0) break;
-  }
-
-  if (request.indexOf("GET /stream") < 0) {
-    writeClientText(client, "HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
-    client.stop();
-    return;
-  }
-
-  writeClientText(client,
-    "HTTP/1.1 200 OK\r\n"
-    "Access-Control-Allow-Origin: *\r\n"
-    "Cache-Control: no-store, no-cache, must-revalidate\r\n"
-    "Pragma: no-cache\r\n"
-    "Connection: close\r\n"
-    "Content-Type: multipart/x-mixed-replace; boundary=frame\r\n\r\n");
-
-  Serial.println("Client video connecte");
-  while (client.connected()) {
-    camera_fb_t* fb = esp_camera_fb_get();
-    if (!fb) {
-      Serial.println("Erreur lecture image camera");
-      break;
+  if (!streamClient || !streamClient.connected()) {
+    streamClient.stop();
+    streamHeadersSent = false;
+    WiFiClient incoming = streamServer.available();
+    if (!incoming) return;
+    String request = readClientLine(incoming);
+    while (incoming.connected()) {
+      String line = readClientLine(incoming);
+      if (line.length() == 0) break;
     }
-
-    char partHeader[128];
-    int headerLength = snprintf(partHeader, sizeof(partHeader),
-      "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %u\r\n\r\n",
-      (unsigned int)fb->len);
-    bool headerSent = headerLength > 0 &&
-      client.write((const uint8_t*)partHeader, (size_t)headerLength) == (size_t)headerLength;
-    size_t written = headerSent ? client.write(fb->buf, fb->len) : 0;
-    writeClientText(client, "\r\n");
-    esp_camera_fb_return(fb);
-
-    if (written == 0) break;
-    delay(30);
-    yield();
+    if (request.indexOf("GET /stream") < 0) {
+      writeClientText(incoming, "HTTP/1.1 404 Not Found\\r\\nConnection: close\\r\\n\\r\\n");
+      incoming.stop();
+      return;
+    }
+    int sizePos = request.indexOf("size=");
+    if (sizePos >= 0) {
+      String requested = request.substring(sizePos + 5);
+      int amp = requested.indexOf('&');
+      if (amp >= 0) requested = requested.substring(0, amp);
+      sensor_t* sensor = esp_camera_sensor_get();
+      if (sensor) {
+        if (requested == "QVGA") sensor->set_framesize(sensor, FRAMESIZE_QVGA);
+        else if (requested == "VGA") sensor->set_framesize(sensor, FRAMESIZE_VGA);
+        else if (requested == "SVGA") sensor->set_framesize(sensor, FRAMESIZE_SVGA);
+      }
+    }
+    streamClient = incoming;
+    streamClient.setNoDelay(true);
+    writeClientText(streamClient,
+      "HTTP/1.1 200 OK\\r\\n"
+      "Access-Control-Allow-Origin: *\\r\\n"
+      "Cache-Control: no-store, no-cache, must-revalidate\\r\\n"
+      "Pragma: no-cache\\r\\n"
+      "Connection: close\\r\\n"
+      "Content-Type: multipart/x-mixed-replace; boundary=frame\\r\\n\\r\\n");
+    streamHeadersSent = true;
+    Serial.println("Client video connecte");
   }
 
-  client.stop();
-  Serial.println("Client video deconnecte");
+  if (!streamHeadersSent || !streamClient.connected()) return;
+  camera_fb_t* fb = esp_camera_fb_get();
+  if (!fb) return;
+  char partHeader[128];
+  int headerLength = snprintf(partHeader, sizeof(partHeader),
+    "--frame\\r\\nContent-Type: image/jpeg\\r\\nContent-Length: %u\\r\\n\\r\\n",
+    (unsigned int)fb->len);
+  bool headerSent = headerLength > 0 &&
+    streamClient.write((const uint8_t*)partHeader, (size_t)headerLength) == (size_t)headerLength;
+  size_t written = headerSent ? streamClient.write(fb->buf, fb->len) : 0;
+  if (written > 0) writeClientText(streamClient, "\\r\\n");
+  esp_camera_fb_return(fb);
+  if (written == 0) {
+    streamClient.stop();
+    streamHeadersSent = false;
+    Serial.println("Client video deconnecte");
+  }
+  delay(25);
 }
-
 void setup() {
   Serial.begin(115200); delay(1000);
   Serial.println("\nDemarrage ESP32-CAM Live Video...");
@@ -233,6 +314,7 @@ void setup() {
   Serial.print("Flux video: http://"); Serial.print(cameraIP); Serial.println(":81/stream");
   webServer.on("/", HTTP_GET, handleRoot);
   webServer.on("/capture", HTTP_GET, handleCapture);
+  webServer.on("/settings", HTTP_GET, handleSettings);
   webServer.onNotFound(handleNotFound);
   webServer.begin(); streamServer.begin(); streamServer.setNoDelay(true);
   Serial.println("Serveur web pret. Ouvrir l'adresse IP sur le telephone.");
