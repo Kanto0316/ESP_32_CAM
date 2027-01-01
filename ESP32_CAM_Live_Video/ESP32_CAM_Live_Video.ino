@@ -53,7 +53,7 @@ h1{font-size:21px;margin:0 0 4px}.sub{color:#aab8ca;font-size:13px}
 .pill{font-size:12px;color:#5ee0a0;background:#123729;padding:7px 10px;border-radius:20px;white-space:nowrap}
 main{width:min(100%,900px);margin:auto;padding:16px}
 .viewer{position:relative;background:#02050a;border:1px solid #34445b;border-radius:16px;overflow:hidden;min-height:190px;display:grid;place-items:center}
-.viewer img{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain}
+.viewer img{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain}.face-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.ai-badge{font-size:12px;color:#aab8ca;padding:4px 2px 10px}.ai-badge.active{color:#5ee0a0}
 .placeholder{position:absolute;color:#9aabc0;text-align:center;padding:20px;pointer-events:none}
 .status{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#aab8ca;font-size:13px;padding:12px 2px}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#64748b;margin-right:7px}
@@ -71,7 +71,7 @@ select{background:#26364a;color:white;border:1px solid #40516a}
 <body>
 <header><div class="head"><div><h1>ESP32-CAM PRO</h1><div class="sub">Surveillance vidéo locale</div></div><div class="pill">● Wi-Fi autonome</div></div></header>
 <main>
-<div class="viewer" id="viewer"><img id="video" alt="Vidéo en direct"><div class="placeholder" id="placeholder">Connexion à la caméra…</div></div>
+<div class="viewer" id="viewer"><img id="video" crossorigin="anonymous" alt="Vidéo en direct"><canvas class="face-overlay" id="faceOverlay"></canvas><div class="placeholder" id="placeholder">Connexion à la caméra…</div></div><div class="ai-badge" id="faceStatus">Détection IA : chargement du modèle…</div>
 <div class="status"><span><i class="dot" id="dot"></i><span id="state">Connexion…</span></span><span id="qualityLabel">QVGA</span></div>
 <div class="actions">
 <button id="startBtn" onclick="startStream()">▶ Démarrer / Reprendre</button>
@@ -89,11 +89,37 @@ select{background:#26364a;color:white;border:1px solid #40516a}
 </section>
 <p class="info">Connectez le téléphone au réseau ESP32_CAM. Mot de passe par défaut : 12345678. Aucun routeur ni accès Internet n'est nécessaire. Gardez la caméra alimentée pendant l'utilisation.</p>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
 <script>
 const video=document.getElementById('video'),state=document.getElementById('state');
 const dot=document.getElementById('dot'),placeholder=document.getElementById('placeholder');
 const quality=document.getElementById('quality');
-let streamRunning=false,retryTimer=null;
+const viewer=document.getElementById('viewer'),faceOverlay=document.getElementById('faceOverlay'),faceCtx=faceOverlay.getContext('2d'),faceStatus=document.getElementById('faceStatus');
+let streamRunning=false,retryTimer=null,faceReady=false,faceTimer=null,faceBusy=false;
+async function initFaceDetection(){
+ try{
+  if(!window.faceapi)throw new Error('Bibliothèque IA indisponible');
+  await faceapi.nets.tinyFaceDetector.loadFromUri('https://justadudewhohacks.github.io/face-api.js/models');
+  faceReady=true;faceStatus.textContent='Détection IA active — recherche de visages';faceStatus.className='ai-badge active';
+  clearInterval(faceTimer);faceTimer=setInterval(detectFaces,350);
+ }catch(e){faceStatus.textContent='Détection visage indisponible : connexion Internet nécessaire au chargement initial du modèle.';faceStatus.className='ai-badge';}
+}
+async function detectFaces(){
+ if(!faceReady||!streamRunning||faceBusy||!video.naturalWidth||!video.naturalHeight)return;
+ faceBusy=true;
+ try{
+  const detections=await faceapi.detectAllFaces(video,new faceapi.TinyFaceDetectorOptions({inputSize:224,scoreThreshold:0.5}));
+  const w=viewer.clientWidth,h=viewer.clientHeight;
+  if(faceOverlay.width!==w||faceOverlay.height!==h){faceOverlay.width=w;faceOverlay.height=h;}
+  faceCtx.clearRect(0,0,w,h);
+  const sx=w/video.naturalWidth,sy=h/video.naturalHeight;
+  faceCtx.lineWidth=Math.max(2,Math.round(w/240));faceCtx.strokeStyle='#00ff66';faceCtx.shadowColor='#00ff66';faceCtx.shadowBlur=8;
+  detections.forEach(d=>{const b=d.box;faceCtx.strokeRect(b.x*sx,b.y*sy,b.width*sx,b.height*sy);});
+  faceStatus.textContent=detections.length?`${detections.length} visage(s) détecté(s)`:'Détection IA active — aucun visage';
+ }catch(e){faceCtx.clearRect(0,0,faceOverlay.width,faceOverlay.height);}
+ finally{faceBusy=false;}
+}
+
 function setStatus(message,live){state.textContent=message;dot.className=live?'dot live':'dot';}
 function startStream(){
  clearTimeout(retryTimer);
@@ -131,6 +157,7 @@ function toggleFullscreen(){
  else{video.style.maxHeight=video.style.maxHeight?'':'100vh';}
 }
 startStream();
+initFaceDetection();
 </script>
 </body>
 </html>
