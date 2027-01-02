@@ -4356,7 +4356,7 @@ h1{font-size:21px;margin:0 0 4px}.sub{color:#aab8ca;font-size:13px}
 .pill{font-size:12px;color:#5ee0a0;background:#123729;padding:7px 10px;border-radius:20px;white-space:nowrap}
 main{width:min(100%,900px);margin:auto;padding:16px}
 .viewer{position:relative;background:#02050a;border:1px solid #34445b;border-radius:16px;overflow:hidden;min-height:190px;display:grid;place-items:center}
-.viewer img{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain}.face-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.ai-badge{font-size:12px;color:#aab8ca;padding:4px 2px 10px}.ai-badge.active{color:#5ee0a0}.motion-badge{font-size:12px;color:#aab8ca;padding:4px 2px 10px}.motion-badge.active{color:#5ee0a0}.viewer.motion-detected{border:3px solid #ff3b30;box-shadow:0 0 16px #ff3b3080}
+.viewer img{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain}.face-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.ai-badge{font-size:12px;color:#aab8ca;padding:4px 2px 10px}.ai-badge.active{color:#5ee0a0}.motion-badge{font-size:12px;color:#aab8ca;padding:4px 2px 10px}.motion-badge.active{color:#5ee0a0}
 .placeholder{position:absolute;color:#9aabc0;text-align:center;padding:20px;pointer-events:none}
 .status{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#aab8ca;font-size:13px;padding:12px 2px}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#64748b;margin-right:7px}
@@ -4374,7 +4374,7 @@ select{background:#26364a;color:white;border:1px solid #40516a}
 <body>
 <header><div class="head"><div><h1>ESP32-CAM PRO</h1><div class="sub">Surveillance vidéo locale</div></div><div class="pill">● Wi-Fi autonome</div></div></header>
 <main>
-<div class="viewer" id="viewer"><img id="video" crossorigin="anonymous" alt="Vidéo en direct"><canvas class="face-overlay" id="faceOverlay"></canvas><div class="placeholder" id="placeholder">Connexion à la caméra…</div></div><div class="ai-badge" id="faceStatus">Détection IA : chargement du modèle…</div>
+<div class="viewer" id="viewer"><img id="video" crossorigin="anonymous" alt="Vidéo en direct"><canvas class="face-overlay" id="motionOverlay"></canvas><canvas class="face-overlay" id="faceOverlay"></canvas><div class="placeholder" id="placeholder">Connexion à la caméra…</div></div><div class="ai-badge" id="faceStatus">Détection IA : chargement du modèle…</div>
 <div class="motion-badge active" id="motionStatus">Détection de mouvement : initialisation…</div>
 <div class="status"><span><i class="dot" id="dot"></i><span id="state">Connexion…</span></span><span id="qualityLabel">QVGA</span></div>
 <div class="actions">
@@ -4408,7 +4408,7 @@ select{background:#26364a;color:white;border:1px solid #40516a}
 const video=document.getElementById('video'),state=document.getElementById('state');
 const dot=document.getElementById('dot'),placeholder=document.getElementById('placeholder');
 const quality=document.getElementById('quality');
-const viewer=document.getElementById('viewer'),faceOverlay=document.getElementById('faceOverlay'),faceCtx=faceOverlay.getContext('2d'),faceStatus=document.getElementById('faceStatus');
+const viewer=document.getElementById('viewer'),faceOverlay=document.getElementById('faceOverlay'),faceCtx=faceOverlay.getContext('2d'),motionOverlay=document.getElementById('motionOverlay'),motionOverlayCtx=motionOverlay.getContext('2d'),faceStatus=document.getElementById('faceStatus');
 let streamRunning=false,retryTimer=null,faceReady=false,faceTimer=null,faceBusy=false;
 let motionEnabled=true,motionTimer=null,motionCanvas=null,motionCtx=null,previousFrame=null,motionThreshold=0.10,motionHoldUntil=0,motionCount=0,motionWasActive=false;
 async function initFaceDetection(){
@@ -4454,7 +4454,7 @@ function initMotionDetection(){
 }
 function updateMotionUI(message){const el=document.getElementById("motionStatus");if(el){el.textContent=message;el.className=motionEnabled?"motion-badge active":"motion-badge";}}
 function toggleMotion(){
- motionEnabled=!motionEnabled;previousFrame=null;motionWasActive=false;viewer.classList.remove("motion-detected");
+ motionEnabled=!motionEnabled;previousFrame=null;motionWasActive=false;motionOverlayCtx.clearRect(0,0,motionOverlay.width,motionOverlay.height);
  document.getElementById("motionBtn").textContent=motionEnabled?"Désactiver la détection":"Activer la détection";
  updateMotionUI(motionEnabled?"Détection de mouvement active — analyse locale":"Détection de mouvement désactivée");
 }
@@ -4464,17 +4464,35 @@ function detectMotion(){
  try{
   motionCtx.drawImage(video,0,0,32,24);
   const rgba=motionCtx.getImageData(0,0,32,24).data;
-  const current=new Uint8Array(32*24);
+  const current=new Uint8Array(32*24),mask=new Uint8Array(32*24);
   for(let i=0,p=0;i<rgba.length;i+=4,p++)current[p]=(rgba[i]*30+rgba[i+1]*59+rgba[i+2]*11)/100;
   if(!previousFrame){previousFrame=current;return;}
   let changed=0;
-  for(let i=0;i<current.length;i++){if(Math.abs(current[i]-previousFrame[i])>28)changed++;}
+  for(let i=0;i<current.length;i++){if(Math.abs(current[i]-previousFrame[i])>28){mask[i]=1;changed++;}}
   previousFrame=current;
   const ratio=changed/current.length,now=Date.now(),moving=ratio>=motionThreshold;
-  if(moving){motionHoldUntil=now+1200;viewer.classList.add("motion-detected");updateMotionUI("⚠ Mouvement détecté — "+Math.round(ratio*100)+" % de pixels modifiés");
+  const w=viewer.clientWidth,h=viewer.clientHeight;
+  if(motionOverlay.width!==w||motionOverlay.height!==h){motionOverlay.width=w;motionOverlay.height=h;}
+  motionOverlayCtx.clearRect(0,0,w,h);
+  if(moving){
+   const visited=new Uint8Array(32*24),boxes=[];
+   for(let start=0;start<mask.length;start++){
+    if(!mask[start]||visited[start])continue;
+    const queue=[start];visited[start]=1;let head=0,minX=31,minY=23,maxX=0,maxY=0,count=0;
+    while(head<queue.length){
+     const pos=queue[head++],x=pos%32,y=Math.floor(pos/32);count++;
+     minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
+     const neighbors=[x>0?pos-1:-1,x<31?pos+1:-1,y>0?pos-32:-1,y<23?pos+32:-1];
+     for(const next of neighbors){if(next>=0&&mask[next]&&!visited[next]){visited[next]=1;queue.push(next);}}
+    }
+    if(count>=3)boxes.push({x:minX,y:minY,w:maxX-minX+1,h:maxY-minY+1});
+   }
+   motionOverlayCtx.lineWidth=Math.max(2,Math.round(w/240));motionOverlayCtx.strokeStyle="#ff3b30";motionOverlayCtx.shadowColor="#ff3b30";motionOverlayCtx.shadowBlur=7;
+   boxes.forEach(b=>motionOverlayCtx.strokeRect(b.x/32*w,b.y/24*h,b.w/32*w,b.h/24*h));
+   motionHoldUntil=now+1200;updateMotionUI("⚠ Mouvement détecté — "+Math.round(ratio*100)+" % de pixels modifiés");
    if(!motionWasActive){motionCount++;document.getElementById("motionCount").textContent=motionCount;}
    motionWasActive=true;
-  }else if(now>motionHoldUntil){viewer.classList.remove("motion-detected");motionWasActive=false;updateMotionUI("Aucun mouvement — surveillance active");}
+  }else if(now>motionHoldUntil){motionWasActive=false;updateMotionUI("Aucun mouvement — surveillance active");}
  }catch(e){updateMotionUI("Analyse mouvement indisponible — vérifiez le flux vidéo");}
 }
 function setStatus(message,live){state.textContent=message;dot.className=live?"dot live":"dot";}
